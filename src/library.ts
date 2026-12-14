@@ -1,0 +1,394 @@
+// Reads the Steam library from Steam's internal stores (collectionStore /
+// appStore). These are not a public API, so every access is defensive: if a
+// Steam update changes them, the themes show an empty library instead of
+// crashing. The browser preview swaps this source for fake data.
+import { beginLaunch } from "./launch";
+import { openDestination } from "./destinations";
+import { Navigation } from "@decky/ui";
+import { SortMode } from "./settings";
+import { findMediaRoute, resumeSteamGame } from "./steam";
+import { readLastPlayed, readPlaytime, isHiddenApp } from "./steamData";
+
+declare const collectionStore: any;
+declare const appStore: any;
+declare const SteamClient: any;
+
+export interface Game {
+  appid: number;
+  gameid: string; // what RunGame wants (differs from appid for non-Steam shortcuts)
+  name: string;
+  lastPlayed: number; // unix seconds
+  playtime: number; // minutes
+  installed: boolean;
+  shortcut: boolean;
+  hidden?: boolean; // in Steam's Hidden collection (kept out of every list unless the Hidden collection is opened)
+  kind: "game" | "app";
+  art: {
+    portrait: string[]; // 600×900 cover
+    landscape: string[]; // 460×215 header
+    hero: string[]; // wide background
+    logo: string[]; // transparent title logo
+  };
+  overview: any; // Steam's app overview (needed for the native ≡ menu)
+}
+
+export interface Collection {
+  id: string;
+  name: string;
+  games: Game[];
+}
+
+const APP_TYPE_GAME = 1;
+const APP_TYPE_APPLICATION = 2;
+const APP_TYPE_SHORTCUT = 1073741824;
+const CDN = "https://cdn.cloudflare.steamstatic.com/steam/apps";
+
+function tryList(names: string[], app: any): string[] {
+  for (const n of names) {
+    try {
+      const fn = appStore?.[n];
+      if (typeof fn !== "function") continue;
+      const r = fn.call(appStore, app);
+      if (Array.isArray(r) && r.length) return r.filter((u) => typeof u === "string" && u);
+      if (typeof r === "string" && r) return [r];
+    } catch {
+      /* ignore */
+    }
+  }
+  return [];
+}
+
+function artFor(a: any): Game["art"] {
+  const shortcut = a.app_type === APP_TYPE_SHORTCUT;
+  const cdn = (f: string) => (shortcut ? [] : [`${CDN}/${a.appid}/${f}`]);
+  return {
+    portrait: [
+      ...tryList(["GetCustomVerticalCapsuleURLs"], a),
+      ...tryList(["GetVerticalCapsuleURLForApp"], a),
+      ...cdn("library_600x900.jpg"),
+    ],
+    landscape: [
+      ...tryList(["GetCustomLandcapeImageURLs", "GetCustomLandscapeImageURLs"], a),
+      ...tryList(["GetLandscapeImageURLForApp", "GetCachedLandscapeImageURLForApp"], a),
+      ...cdn("header.jpg"),
+    ],
+    hero: [...tryList(["GetCustomHeroImageURLs"], a), ...cdn("library_hero.jpg")],
+    logo: [...tryList(["GetCustomLogoImageURLs"], a), ...cdn("logo.png")],
+  };
+}
+
+function toGame(a: any): Game | null {
+  if (!a) return null;
+  const t = a.app_type;
+  const isGame = t === APP_TYPE_GAME || t === APP_TYPE_SHORTCUT;
+  const isApp = t === APP_TYPE_APPLICATION;
+  if (!isGame && !isApp) return null;
+  const shortcut = t === APP_TYPE_SHORTCUT;
+  return {
+    appid: a.appid,
+    gameid: String(a.m_gameid ?? a.gameid ?? a.appid),
+    name: a.display_name ?? a.sort_as ?? String(a.appid),
+    lastPlayed: readLastPlayed(a),
+    playtime: readPlaytime(a),
+    installed: shortcut ? true : !!(a.installed ?? a.local_per_client_data?.installed),
+    shortcut,
+    kind: isGame ? "game" : "app",
+    art: artFor(a),
+    overview: a,
+  };
+}
+
+export function sortGames(list: Game[], sort: SortMode): Game[] {
+  return [...list].sort((x, y) =>
+    sort === "alpha"
+      ? x.name.localeCompare(y.name)
+      : sort === "playtime"
+        ? y.playtime - x.playtime || y.lastPlayed - x.lastPlayed
+        : y.lastPlayed - x.lastPlayed || x.name.localeCompare(y.name),
+  );
+}
+
+export interface LibrarySource {
+  allApps(): any[];
+  /** App ids in Steam's Hidden collection. */
+  hiddenIds?(): Set<number>;
+  collections(): { id: string; name: string; apps: any[] }[];
+}
+
+const steamSource: LibrarySource = {
+  allApps() {
+    const c =
+      collectionStore?.GetCollection?.("type-games") ??
+      collectionStore?.allGamesCollection ??
+      collectionStore?.allAppsCollection;
+    if (!c || !Array.isArray(c.allApps)) throw new Error("Steam's library interface is unavailable. Steam Home has been restored.");
+    const games = c.allApps;
+    // Non-game applications/tools are offered on the "apps"/"media" screens.
+    let apps: any[] = [];
+    try {
+      const all = collectionStore?.allAppsCollection?.allApps ?? [];
+      apps = all.filter((a: any) => a?.app_type === APP_TYPE_APPLICATION); // tools/runtimes (Proton…) are left out
+    } catch {
+      /* ignore */
+    }
+    return [...games, ...apps];
+  },
+  hiddenIds() {
+    const out = new Set<number>();
+    try {
+      const h = collectionStore?.GetCollection?.("hidden");
+      const list: any[] = h?.allApps ?? h?.visibleApps ?? (h?.apps?.values ? Array.from(h.apps.values()) : []);
+      for (const a of list) if (a?.appid != null) out.add(Number(a.appid));
+    } catch {
+      /* ignore */
+    }
+    return out;
+  },
+  collections() {
+    const out: { id: string; name: string; apps: any[] }[] = [];
+    const fav = collectionStore?.GetCollection?.("favorite");
+    if (fav) out.push({ id: "favorite", name: fav.displayName || "Favorites", apps: fav.allApps ?? fav.visibleApps ?? [] });
+    for (const c of collectionStore?.userCollections ?? []) {
+      if (!c?.id || c.id === "favorite" || c.id === "hidden" || out.some((o) => o.id === c.id)) continue;
+      out.push({ id: String(c.id), name: c.displayName || String(c.id), apps: c.allApps ?? c.visibleApps ?? [] });
+    }
+    return out;
+  },
+};
+
+let source: LibrarySource = steamSource;
+/** Preview harness hook. */
+export function setLibrarySource(s: LibrarySource) {
+  source = s;
+  cache = null;
+}
+
+export interface Library {
+  error?: string;
+  games: Game[]; // the selected source, sorted (games only)
+  apps: Game[]; // non-game applications
+  all: Game[]; // every game, sorted
+  allOwned: Game[]; // every game from Steam's account library, including hidden titles
+  byId: Map<number, Game>;
+  collections: Collection[];
+}
+
+let cache: { key: string; at: number; lib: Library } | null = null;
+
+export function loadLibrary(src: string, sort: SortMode, max: number, collectionIds: string[] = []): Library {
+  const key = JSON.stringify([src, sort, max, collectionIds]);
+  if (cache && cache.key === key && Date.now() - cache.at < 4000) return cache.lib;
+  let lib: Library;
+  try {
+    // Hidden games stay out of every list unless the Hidden collection itself is the source ("col:hidden").
+    const showHidden = src === "col:hidden";
+    let hiddenSet = new Set<number>();
+    try {
+      hiddenSet = source.hiddenIds?.() ?? new Set<number>();
+    } catch {
+      /* ignore */
+    }
+    const isHidden = (a: any) => isHiddenApp(a, hiddenSet);
+    const everyAll = (source.allApps() ?? []).map((a: any) => { const g = toGame(a); if (g && isHidden(a)) g.hidden = true; return g; }).filter(Boolean) as Game[];
+    const every = showHidden ? everyAll : everyAll.filter((g) => !g.hidden);
+    const games = every.filter((g) => g.kind === "game");
+    const apps = sortGames(
+      every.filter((g) => g.kind === "app"),
+      "alpha",
+    );
+    const byId = new Map<number, Game>();
+    every.forEach((g) => byId.set(g.appid, g));
+    const collections: Collection[] = (source.collections() ?? []).map((c) => ({
+      id: c.id,
+      name: c.name,
+      games: sortGames((c.apps.filter((a) => showHidden || !isHidden(a)).map((a) => byId.get(a?.appid) ?? toGame(a)).filter(Boolean) as Game[]), sort),
+    }));
+    if (showHidden) collections.push({ id: "hidden", name: "Hidden", games: sortGames(everyAll.filter((g) => g.hidden && g.kind === "game"), sort) });
+    let chosen: Game[];
+    const visibleCollections = src === "collections" ? collections.filter(c => collectionIds.includes(c.id)) : src.startsWith("col:") ? collections.filter(c => c.id === src.slice(4)) : collections;
+    if (src === "collections") chosen = [...new Map(visibleCollections.flatMap(c => c.games).map(g => [g.appid, g])).values()];
+    else if (src.startsWith("col:")) chosen = collections.find((c) => c.id === src.slice(4))?.games ?? [];
+    else if (src === "all") chosen = games;
+    else chosen = games.filter((g) => g.installed);
+    lib = {
+      games: sortGames(chosen, sort).slice(0, max),
+      apps,
+      all: sortGames(games, sort),
+      allOwned: sortGames(everyAll.filter((g) => g.kind === "game"), sort),
+      byId,
+      collections: visibleCollections.filter((c) => c.games.length > 0),
+    };
+  } catch (e) {
+    console.error("[PS5Gamescope] library read failed", e);
+    lib = { games: [], apps: [], all: [], allOwned: [], byId: new Map(), collections: [], error: String(e) };
+  }
+  cache = { key, at: Date.now(), lib };
+  return lib;
+}
+
+/** Use the same collection action as Steam's own game context menu. */
+export function setSteamGameHidden(appid: number, hidden: boolean): boolean {
+  try {
+    if (typeof collectionStore?.SetAppsAsHidden !== "function") return false;
+    collectionStore.SetAppsAsHidden([appid], hidden);
+    cache = null;
+    return typeof collectionStore.BIsHidden !== "function" || Boolean(collectionStore.BIsHidden(appid)) === hidden;
+  } catch {
+    return false;
+  }
+}
+
+export function listCollectionsForSettings(): { id: string; name: string; count: number }[] {
+  try {
+    return (source.collections() ?? []).map((c) => ({ id: c.id, name: c.name, count: c.apps.length }));
+  } catch {
+    return [];
+  }
+}
+
+// ───────────── actions ─────────────
+let previewActions: { launch?: (g: Game) => void; nav?: (what: string) => void } = {};
+export function setPreviewActions(a: typeof previewActions) {
+  previewActions = a;
+}
+
+export function launchGame(g: Game) {
+  if (!resumeSteamGame(g.appid, g.gameid)) beginLaunch(g, previewActions.launch);
+}
+
+export function openGamePage(g: Game) {
+  if (openDestination({place:"game",game:g})) return;
+  openNativeGamePage(g);
+}
+
+export function openNativeGamePage(g: Pick<Game, "appid">) {
+  if (previewActions.nav) return previewActions.nav(`game:${g.appid}`);
+  try {
+    Navigation.Navigate(`/library/app/${g.appid}`);
+  } catch {
+    /* ignore */
+  }
+}
+
+export type SteamPlace =
+  | "library"
+  | "store"
+  | "friends"
+  | "settings"
+  | "downloads"
+  | "media"
+  | "search"
+  | "power"
+  | "mainmenu"
+  | "qam"
+  | "browser"
+  | "community"
+  | "cloud"
+  | "notifications";
+
+/** The home sets this so "store" opens the themed store instead of Steam's. */
+export function openSteam(place: SteamPlace | "steamstore") {
+  if (place !== "steamstore" && place !== "store" && openDestination({place})) return;
+  if (place === "steamstore") place = "store";
+  if (previewActions.nav) return previewActions.nav(place);
+  try {
+    switch (place) {
+      case "library":
+        return Navigation.NavigateToLibraryTab();
+      case "store":
+        return Navigation.NavigateToSteamWeb("https://store.steampowered.com/");
+      case "friends":
+        return Navigation.NavigateToChat();
+      case "settings":
+        return Navigation.Navigate("/settings");
+      case "downloads":
+        return Navigation.Navigate("/library/downloads");
+      case "media": {
+        const route = findMediaRoute();
+        if (route) return Navigation.Navigate(route);
+        try {
+          return SteamClient.URL.ExecuteSteamURL("steam://open/screenshots");
+        } catch {
+          return Navigation.Navigate("/media");
+        }
+      }
+      case "search":
+        return Navigation.Navigate("/search");
+      case "power":
+        return Navigation.OpenPowerMenu();
+      case "mainmenu":
+        return Navigation.OpenMainMenu();
+      case "qam":
+        return Navigation.OpenQuickAccessMenu();
+      case "browser":
+        return Navigation.NavigateToExternalWeb("https://www.google.com/");
+      case "community":
+        return Navigation.NavigateToSteamWeb("https://steamcommunity.com/");
+      case "cloud":
+        return Navigation.Navigate("/settings/cloud");
+      case "notifications":
+        return (Navigation as any).OpenQuickAccessMenu(0); // QuickAccessTab.Notifications
+    }
+  } catch (e) {
+    console.error("[PS5Gamescope] navigation failed", place, e);
+  }
+}
+
+/** Achievement progress Steam already has cached for the library (no network). */
+let previewAch: ((appid: number) => { unlocked: number; total: number } | null) | null = null;
+export function setPreviewAchievements(f: typeof previewAch) {
+  previewAch = f;
+}
+export function achievements(g: Game | undefined): { unlocked: number; total: number } | null {
+  if (!g) return null;
+  if (previewAch) return previewAch(g.appid);
+  try {
+    const c: any = (globalThis as any).appAchievementProgressCache;
+    const e = c?.m_achievementProgress?.mapCache?.get?.(g.appid) ?? c?.GetAchievementProgress?.(g.appid);
+    if (e && typeof e === "object") {
+      const total = Number(e.total ?? e.nTotal ?? e.m_nTotal ?? 0);
+      const unlocked = Number(e.unlocked ?? e.nAchieved ?? e.m_nAchieved ?? 0);
+      if (total > 0) return { unlocked: Math.max(0, Math.min(total, unlocked)), total };
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+export function openAchievements(g: Game) {
+  if (openDestination({place:"achievements",game:g})) return;
+  if (previewActions.nav) return previewActions.nav(`achievements:${g.appid}`);
+  try {
+    Navigation.Navigate(`/library/app/${g.appid}/achievements/my/individual`);
+  } catch {
+    openGamePage(g);
+  }
+}
+
+/** Open the account-wide PS5 achievements picker before a specific game is chosen. */
+export function openAchievementLibrary() {
+  if (openDestination({ place: "achievements" })) return;
+  if (previewActions.nav) return previewActions.nav("achievements");
+  openSteam("library");
+}
+
+// ───────────── formatting helpers ─────────────
+/** "Never played" only when there is neither playtime nor a last-played time; a game with a last-played time
+ *  but no readable playtime (non-Steam shortcuts) shows when it was last played instead. */
+export function fmtPlaytime(min: number, lastPlayed = 0, lastShownElsewhere = false): string {
+  if (!min) return !lastPlayed ? "Never played" : lastShownElsewhere ? "Playtime not recorded" : `Last played ${fmtLastPlayed(lastPlayed)}`;
+  if (min < 60) return `${min} min played`;
+  const h = min / 60;
+  return `${h < 10 ? h.toFixed(1) : Math.round(h)} hrs played`;
+}
+
+export function fmtLastPlayed(t: number): string {
+  if (!t) return "—";
+  const d = new Date(t * 1000);
+  const days = Math.floor((Date.now() - d.getTime()) / 86400000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 30) return `${days} days ago`;
+  return d.toLocaleDateString();
+}

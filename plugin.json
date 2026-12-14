@@ -1,0 +1,16 @@
+{
+  "name": "PS5Gamescope",
+  "author": "PS5Gamescope",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": [
+      "home",
+      "theme",
+      "ui",
+      "launcher"
+    ],
+    "description": "PS5-focused home, library, menus and audio for Steam Gaming Mode.",
+    "image": ""
+  }
+}

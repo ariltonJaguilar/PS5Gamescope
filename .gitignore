@@ -1,0 +1,14 @@
+node_modules/
+dist/
+out/
+__pycache__/
+*.pyc
+*.tgz
+preview/*.html
+
+# Rendered promo video and poster (re-render with tools/promo/, see handoff-notes/promo-video.md)
+/promo/
+asset-source.json
+
+# Generated PCM copy of the PS5 menu track; the lossless FLAC source and shipped Opus pack are tracked.
+assets/audio/home-menu.wav
