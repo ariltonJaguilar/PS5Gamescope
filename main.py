@@ -50,10 +50,8 @@ def _settings_path() -> str:
     return os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
 
 
-def _wallpaper_dirs():
-    current = os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "wallpapers")
-    legacy = os.path.join(os.path.dirname(decky.DECKY_PLUGIN_RUNTIME_DIR), "DeckHomeThemes", "wallpapers")
-    return current, legacy
+def _wallpapers_dir() -> str:
+    return os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "wallpapers")
 
 
 def _sounds_dir() -> str:
@@ -473,19 +471,15 @@ class Plugin:
         return data
 
     async def get_settings(self):
-        path = _settings_path()
-        legacy = os.path.join(os.path.dirname(decky.DECKY_PLUGIN_SETTINGS_DIR), "DeckHomeThemes", "settings.json")
-        for candidate in dict.fromkeys((path, legacy)):
-            try:
-                with open(candidate, encoding="utf-8") as file:
-                    data = json.load(file)
-                return data if isinstance(data, dict) else None
-            except FileNotFoundError:
-                continue
-            except (OSError, ValueError) as error:
-                decky.logger.error(f"failed to read settings: {error}")
-                return None
-        return {}
+        try:
+            with open(_settings_path(), encoding="utf-8") as file:
+                data = json.load(file)
+            return data if isinstance(data, dict) else None
+        except FileNotFoundError:
+            return {}
+        except (OSError, ValueError) as error:
+            decky.logger.error(f"failed to read settings: {error}")
+            return None
 
     async def set_settings(self, settings: dict) -> bool:
         if not isinstance(settings, dict):
@@ -535,21 +529,19 @@ class Plugin:
         return [packs[key] for key in sorted(packs)]
 
     async def list_wallpapers(self):
-        directory, legacy = _wallpaper_dirs()
+        directory = _wallpapers_dir()
         os.makedirs(directory, exist_ok=True)
-        files = {name for folder in (directory, legacy) if os.path.isdir(folder)
-                 for name in os.listdir(folder) if name.lower().endswith(IMAGE_EXT)}
-        return {"dir": directory, "files": sorted(files)}
+        files = sorted(name for name in os.listdir(directory) if name.lower().endswith(IMAGE_EXT))
+        return {"dir": directory, "files": files}
 
     async def get_wallpaper(self, name: str):
         if not name or _safe_name(name) != name or not name.lower().endswith(IMAGE_EXT):
             return None
-        for folder in _wallpaper_dirs():
-            root = os.path.realpath(folder)
-            path = os.path.realpath(os.path.join(root, name))
-            if path.startswith(root + os.sep) and os.path.isfile(path):
-                with open(path, "rb") as file:
-                    return _data_url(file.read(), _mime(path))
+        root = os.path.realpath(_wallpapers_dir())
+        path = os.path.realpath(os.path.join(root, name))
+        if path.startswith(root + os.sep) and os.path.isfile(path):
+            with open(path, "rb") as file:
+                return _data_url(file.read(), _mime(path))
         return None
 
     async def media_server(self):
@@ -568,7 +560,7 @@ class Plugin:
             return {"ok": False, "albums": []}
 
     async def _main(self):
-        os.makedirs(_wallpaper_dirs()[0], exist_ok=True)
+        os.makedirs(_wallpapers_dir(), exist_ok=True)
 
     async def _unload(self):
         try:

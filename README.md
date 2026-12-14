@@ -29,9 +29,13 @@ The build produces `dist/index.js`. Packaging creates `out/PS5Gamescope-v<versio
 
 GitHub Actions publishes a release with the installable ZIP after each push to `main` that passes the checks. The release tag identifies the commit used for the build.
 
-## Migrate from a previous installation
+## Compatibility with other interface plugins
 
-Disable the previous plugin before enabling PS5Gamescope to prevent both plugins from changing the Steam interface at the same time. On first launch, PS5Gamescope imports your preferences from `DeckHomeThemes` if it has no settings file of its own. Future changes are saved in the PS5Gamescope settings directory. Your existing wallpapers remain available.
+PS5Gamescope is likely to conflict with ThemeHub, CSS Loader themes, and other plugins that modify the Steam Gaming Mode interface. Overlapping changes can affect the layout, styling, or navigation. Disable ThemeHub and any overlapping CSS Loader themes or interface plugins before enabling PS5Gamescope.
+
+## Update PS5Gamescope
+
+Install the new ZIP over the existing PS5Gamescope installation through **Install Plugin from ZIP File**, then confirm the update or reinstall. You can leave the theme enabled. PS5Gamescope keeps its preferences in its own Decky settings directory and starts with its own defaults on a fresh install.
 
 ## Project origins
 
