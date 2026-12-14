@@ -21,11 +21,13 @@ The build produces `dist/index.js`. Packaging creates `out/PS5Gamescope-v<versio
 
 ## Install the theme through Decky
 
-1. Save `out/PS5Gamescope-v<version>.zip` somewhere accessible on your device, such as **Downloads**. Leave the file zipped.
+1. Download `PS5Gamescope-v<version>.zip` from **Assets** on the [Releases page](https://github.com/ariltonJaguilar/PS5Gamescope/releases), or use the ZIP you built locally. Save it somewhere accessible on your device, such as **Downloads**, and leave it zipped.
 2. In Gaming Mode, open the Quick Access menu (the **⋯** button on Steam Deck), select **Decky** using the plug icon, and open settings using the gear icon.
 3. Under **General**, turn on **Developer Mode**.
 4. Open the **Developer** tab, select **Install Plugin from ZIP File**, and choose the PS5Gamescope ZIP.
 5. Confirm the installation and return to Steam Home. The theme is enabled by default. To change this, open **PS5Gamescope** in the Decky plugin list and use the **Themed home screen** toggle.
+
+GitHub Actions publishes a release with the installable ZIP after each push to `main` that passes the checks. The release tag identifies the commit used for the build.
 
 ## Migrate from a previous installation
 
