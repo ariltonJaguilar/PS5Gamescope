@@ -1,15 +1,15 @@
 # PS5Gamescope
 
-Tema dedicado ao PS5 para o Modo Jogo do Steam. O plugin usa o Decky Loader e integra a Home, a biblioteca, os menus, as notificações e os sons à interface do Steam.
+PS5Gamescope is a PlayStation 5-inspired theme for Steam Gaming Mode. The Decky Loader plugin customizes Steam's Home, library, menus, notifications, and sounds.
 
-## Dependências
+## Requirements
 
-- **Para usar o tema** — Steam no Modo Jogo com o **Decky Loader** instalado. Se ainda não tiver o Decky, execute o instalador no modo desktop e volte ao Modo Jogo. [Guia oficial de instalação do Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader#-installation)
-- **Para compilar e empacotar** — Node.js 22 com npm e Python 3.12 disponível como `python`. São as versões usadas na integração contínua. O `npm ci` instala as bibliotecas do projeto a partir do `package-lock.json`. O empacotamento usa a biblioteca padrão do Python.
+- **To use the theme**, you need Steam Gaming Mode with **Decky Loader** installed. If you need to install Decky, run its installer in Desktop Mode, then return to Gaming Mode. [Official Decky Loader installation guide](https://github.com/SteamDeckHomebrew/decky-loader#-installation)
+- **To build and package the plugin**, use Node.js 22 with npm and Python 3.12 available as `python`. These are the versions used in CI. The `npm ci` command installs the JavaScript dependencies from `package-lock.json`. Packaging uses the Python standard library.
 
-## Compilar e empacotar
+## Build and package
 
-Na pasta do repositório, onde ficam `package.json` e `plugin.json`, execute os comandos abaixo.
+Run these commands from the repository root, where `package.json` and `plugin.json` are located.
 
 ```sh
 npm ci
@@ -17,20 +17,20 @@ npm run build
 npm run package
 ```
 
-O build gera `dist/index.js`. O empacotamento gera `out/PS5Gamescope-v<versão>.zip`, pronto para instalar no Decky. Para validar o código, execute `npm run typecheck` e `npm test`.
+The build produces `dist/index.js`. Packaging creates `out/PS5Gamescope-v<version>.zip`, ready to install through Decky. To check the code, run `npm run typecheck` and `npm test`.
 
-## Instalar o tema pelo Decky
+## Install the theme through Decky
 
-1. Salve o arquivo `out/PS5Gamescope-v<versão>.zip` em uma pasta acessível no dispositivo, como **Downloads**. Mantenha o arquivo compactado.
-2. No Modo Jogo, abra o menu de acesso rápido (botão **⋯** no Steam Deck), entre no **Decky** pelo ícone de plugue e selecione a engrenagem.
-3. Em **Geral**, habilite o **Modo desenvolvedor**.
-4. Entre na aba **Desenvolvedor**, selecione **Install Plugin from ZIP File** e escolha o ZIP do PS5Gamescope.
-5. Confirme a instalação e volte à Home do Steam. O tema fica ativo por padrão. Para alterar essa opção, abra **PS5Gamescope** na lista de plugins do Decky e use o controle **Themed home screen**.
+1. Save `out/PS5Gamescope-v<version>.zip` somewhere accessible on your device, such as **Downloads**. Leave the file zipped.
+2. In Gaming Mode, open the Quick Access menu (the **⋯** button on Steam Deck), select **Decky** using the plug icon, and open settings using the gear icon.
+3. Under **General**, turn on **Developer Mode**.
+4. Open the **Developer** tab, select **Install Plugin from ZIP File**, and choose the PS5Gamescope ZIP.
+5. Confirm the installation and return to Steam Home. The theme is enabled by default. To change this, open **PS5Gamescope** in the Decky plugin list and use the **Themed home screen** toggle.
 
-## Migrar de uma instalação anterior
+## Migrate from a previous installation
 
-Desative o plugin anterior antes de habilitar o PS5Gamescope para que os dois plugins não alterem a mesma interface. Na primeira execução, o PS5Gamescope lê as preferências anteriores de `DeckHomeThemes` quando ainda não possui um arquivo de configurações próprio. Alterações novas são salvas no diretório do PS5Gamescope. Os papéis de parede anteriores continuam disponíveis.
+Disable the previous plugin before enabling PS5Gamescope to prevent both plugins from changing the Steam interface at the same time. On first launch, PS5Gamescope imports your preferences from `DeckHomeThemes` if it has no settings file of its own. Future changes are saved in the PS5Gamescope settings directory. Your existing wallpapers remain available.
 
-## Origem
+## Project origins
 
-Derivado do [ThemeHub / Bender Themes](https://github.com/Kaal31/benderthemes). O histórico do fork foi preservado e os avisos de terceiros estão em `third-party/`. Este pacote é para uso local.
+PS5Gamescope is derived from [ThemeHub / Bender Themes](https://github.com/Kaal31/benderthemes). Third-party notices are available in `third-party/`.
