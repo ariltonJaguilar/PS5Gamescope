@@ -35,7 +35,30 @@ PS5Gamescope is likely to conflict with ThemeHub, CSS Loader themes, and other p
 
 ## Update PS5Gamescope
 
-Install the new ZIP over the existing PS5Gamescope installation through **Install Plugin from ZIP File**, then confirm the update or reinstall. You can leave the theme enabled. PS5Gamescope keeps its preferences in its own Decky settings directory and starts with its own defaults on a fresh install.
+1. Download the ZIP under **Assets** on the [latest release](https://github.com/ariltonJaguilar/PS5Gamescope/releases/latest). Each release has a commit-specific tag, so the ZIP filename and plugin version may look the same across builds.
+2. In Gaming Mode, open **Decky → Settings → Developer → Install Plugin from ZIP File** and select the new ZIP. If **Developer** is missing, enable **Developer Mode** under **General** first.
+3. Confirm **Update** or **Reinstall** when prompted. Decky replaces the existing PS5Gamescope plugin files. You can leave the theme enabled and keep your existing PS5Gamescope preferences.
+
+## Recover from a broken interface
+
+If the Decky menu is accessible and only the Home screen is affected, open **PS5Gamescope** and turn off **Themed home screen**.
+
+### Disable the Home theme from Desktop Mode
+
+1. Switch to Desktop Mode and fully exit Steam. Open `~/homebrew/settings/PS5Gamescope/settings.json` in a text editor.
+2. Set the top-level `"enabled"` property to `false`. Keep the other settings. If the file is missing, create it with `{"enabled": false}`.
+3. Save the file and return to Gaming Mode. Steam Home will use its default layout. PS5Gamescope's other interface changes can still load.
+
+### Disable the entire plugin from Desktop Mode
+
+If menus, overlays, or other screens still break, exit Steam from Desktop Mode and open Konsole. For a standard Decky installation, move the PS5Gamescope plugin directory outside Decky's `plugins` directory, then restart the Decky service.
+
+```sh
+sudo mv -T --no-clobber -- "$HOME/homebrew/plugins/PS5Gamescope" "$HOME/homebrew/PS5Gamescope.disabled"
+test ! -e "$HOME/homebrew/plugins/PS5Gamescope" && sudo systemctl restart plugin_loader.service
+```
+
+Return to Gaming Mode once the plugin directory has been moved. Decky will leave PS5Gamescope unloaded and keep your settings. If `PS5Gamescope.disabled` already exists, choose a different destination outside `plugins`. To restore the theme, install a working ZIP through Decky. If you disabled the Home theme in `settings.json`, turn **Themed home screen** back on in the plugin panel after reinstalling.
 
 ## Project origins
 
